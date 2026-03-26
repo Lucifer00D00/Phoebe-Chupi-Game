@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chatty Tic-Tac-Toe</title>
+    <style>
+        :root {
+            --bg: #fdf6e3;
+            --primary: #6c71c4;
+            --secondary: #eee8d5;
+            --text: #586e75;
+            --white: #fdfdfd;
+        }
+
+        body {
+            font-family: 'Consolas', 'Monaco', monospace;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        #game-container {
+            background: var(--white);
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            text-align: center;
+            width: 320px;
+        }
+
+        .screen { display: none; }
+        .active { display: block; }
+
+        #npc-container {
+            border: 2px solid var(--secondary);
+            border-radius: 12px;
+            padding: 10px;
+            margin-bottom: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: var(--bg);
+        }
+        #npc-image {
+            width: 90px;
+            height: 90px;
+            border-radius: 50%;
+            margin-bottom: 10px;
+            border: 3px solid var(--primary);
+        }
+        #dialogue-box {
+            background: #fff;
+            border-radius: 10px;
+            padding: 10px;
+            font-size: 0.9rem;
+            line-height: 1.4;
+            min-height: 50px;
+            font-weight: bold;
+        }
+
+        #board {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-top: 20px;
+        }
+        .cell {
+            width: 90px;
+            height: 90px;
+            background: var(--secondary);
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2.5rem;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .cell:hover { background: #e3dec9; }
+        .cell.taken { cursor: not-allowed; opacity: 0.8; }
+
+        .btn {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            font-size: 1rem;
+            cursor: pointer;
+            margin: 5px;
+            transition: background 0.2s;
+        }
+        .btn:hover { background: #5b4bc4; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="npc-container">
+        <img id="npc-image" src="npc-still.png" alt="NPC">
+        <div id="dialogue-box">Welcome! Press Start to play.</div>
+    </div>
+
+    <div id="menu-screen" class="screen active">
+        <h1>Tic-Tac-Toe</h1>
+        <button class="btn" onclick="startSetup('1P')">One Player (VS Smart AI)</button>
+        <button class="btn" onclick="startSetup('2P')">Two Players (Local)</button>
+    </div>
+
+    <div id="game-screen" class="screen">
+        <div id="board">
+            <div class="cell" onclick="cellClicked(0)"></div>
+            <div class="cell" onclick="cellClicked(1)"></div>
+            <div class="cell" onclick="cellClicked(2)"></div>
+            <div class="cell" onclick="cellClicked(3)"></div>
+            <div class="cell" onclick="cellClicked(4)"></div>
+            <div class="cell" onclick="cellClicked(5)"></div>
+            <div class="cell" onclick="cellClicked(6)"></div>
+            <div class="cell" onclick="cellClicked(7)"></div>
+            <div class="cell" onclick="cellClicked(8)"></div>
+        </div>
+        <button class="btn" onclick="returnToMenu()">Reset</button>
+    </div>
+
+    <div id="result-screen" class="screen">
+        <h2 id="winner-message">Draw!</h2>
+        <button class="btn" onclick="returnToMenu()">Back to Menu</button>
+    </div>
+</div>
+
+<script>
+    const npcImage = document.getElementById('npc-image');
+    const dialogueBox = document.getElementById('dialogue-box');
+    const cells = document.querySelectorAll('.cell');
+    let currentPlayer = 'X';
+    let gameState = ["", "", "", "", "", "", "", "", ""];
+    let isGameActive = false;
+    let mode = '1P';
+    let human = 'X';
+    let ai = 'O';
+
+    const stillImg = "npc-still.png";
+    const talkingImg = "npc-talking.png";
+
+    function speak(text) {
+        let i = 0;
+        dialogueBox.innerHTML = "";
+        npcImage.src = talkingImg; 
+        
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+        const interval = setInterval(() => {
+            if (i < text.length) {
+                dialogueBox.innerHTML += text.charAt(i);
+                
+                if (text.charAt(i) !== " ") {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(400 + Math.random() * 200, audioCtx.currentTime);
+                    gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start();
+                    osc.stop(audioCtx.currentTime + 0.1);
+                }
+                i++;
+            } else {
+                clearInterval(interval);
+                npcImage.src = stillImg; 
+            }
+        }, 60);
+    }
+
+    function showScreen(id) {
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+    }
+
+    function startSetup(selectedMode) {
+        mode = selectedMode;
+        resetGame();
+        showScreen('game-screen');
+        if (mode === '1P') {
+            speak("Welcome! You are X, and I am O. Nanani Nanano Nanani! Try to beat my minimax logic!");
+        } else {
+            speak("Pass the device to a friend. 2 Player Mode! Let's see who wins.");
+        }
+    }
+
+    function resetGame() {
+        gameState = ["", "", "", "", "", "", "", "", ""];
+        isGameActive = true;
+        currentPlayer = 'X';
+        cells.forEach(cell => {
+            cell.innerText = "";
+            cell.classList.remove('taken');
+        });
+    }
+
+    function returnToMenu() {
+        showScreen('menu-screen');
+        speak("Nanani Nanano Nanani! Want to play another round?");
+    }
+
+    function cellClicked(index) {
+        if (gameState[index] !== "" || !isGameActive) return;
+
+        gameState[index] = currentPlayer;
+        cells[index].innerText = currentPlayer;
+        cells[index].classList.add('taken');
+
+        checkResult();
+
+        if (isGameActive && mode === '1P' && currentPlayer === ai) {
+            isGameActive = false; 
+            setTimeout(() => {
+                findBestMove();
+                checkResult();
+            }, 600);
+        }
+    }
+
+    function checkResult() {
+        if (checkWin(gameState, currentPlayer)) {
+            endGame(`Nanani Nanano Nanani! Player ${currentPlayer} Wins!`);
+            return;
+        }
+        if (checkDraw(gameState)) {
+            endGame("It's a draw! Nanani Nanano Nanani...");
+            return;
+        }
+        currentPlayer = currentPlayer === 'X' ? 'O' : 'X';
+        isGameActive = true;
+    }
+
+    function endGame(message) {
+        isGameActive = false;
+        speak(message);
+        setTimeout(() => {
+            document.getElementById('winner-message').innerText = message;
+            showScreen('result-screen');
+        }, 1500);
+    }
+
+    function checkWin(board, player) {
+        const winConditions = [
+            [0,1,2], [3,4,5], [6,7,8], 
+            [0,3,6], [1,4,7], [2,5,8], 
+            [0,4,8], [2,4,6]
+        ];
+        return winConditions.some(condition => {
+            return condition.every(index => board[index] === player);
+        });
+    }
+
+    function checkDraw(board) {
+        return board.every(cell => cell !== "");
+    }
+
+    function findBestMove() {
+        let bestScore = -Infinity;
+        let move;
+        for (let i = 0; i < 9; i++) {
+            if (gameState[i] === "") {
+                gameState[i] = ai;
+                let score = minimax(gameState, 0, false);
+                gameState[i] = ""; 
+                if (score > bestScore) {
+                    bestScore = score;
+                    move = i;
+                }
+            }
+        }
+        gameState[move] = ai;
+        cells[move].innerText = ai;
+        cells[move].classList.add('taken');
+    }
+
+    function minimax(board, depth, isMaximizing) {
+        if (checkWin(board, ai)) return 10 - depth;
+        if (checkWin(board, human)) return depth - 10;
+        if (checkDraw(board)) return 0;
+
+        if (isMaximizing) {
+            let bestScore = -Infinity;
+            for (let i = 0; i < 9; i++) {
+                if (board[i] === "") {
+                    board[i] = ai;
+                    let score = minimax(board, depth + 1, false);
+                    board[i] = "";
+                    bestScore = Math.max(score, bestScore);
+                }
+            }
+            return bestScore;
+        } else {
+            let bestScore = Infinity;
+            for (let i = 0; i < 9; i++) {
+                if (board[i] === "") {
+                    board[i] = human;
+                    let score = minimax(board, depth + 1, true);
+                    board[i] = "";
+                    bestScore = Math.min(score, bestScore);
+                }
+            }
+            return bestScore;
+        }
+    }
+</script>
+</body>
+</html>
